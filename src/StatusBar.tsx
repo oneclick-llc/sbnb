@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useRef} from "react";
 import {Platform} from "react-native";
-import {setStatusBarHidden, setStatusBarStyle, setSystemUIColor, toggleFitsSystemWindows as _toggleFitsSystemWindows} from "./index";
+import {setStatusBarHidden, setStatusBarStyle, setSystemUIColor} from "./index";
 // @ts-ignore
 import NativeStatusBarManagerIOS from 'react-native/Libraries/Components/StatusBar/NativeStatusBarManagerIOS'
 
@@ -53,6 +53,7 @@ const _propsStack: Array<any> = []
 
 let _updateImmediate: any | undefined
 let _currentValues: {
+  backgroundColor?: string;
   hidden: boolean;
   showHideTransition: StatusBarShowHideTransition;
   translucent: boolean;
@@ -65,12 +66,6 @@ let _defaultProps: any = {
   translucent: false,
   hidden: false,
   showHideTransition: 'none',
-}
-
-function toggleFitsSystemWindows(isEnabled: boolean) {
-  if (Platform.OS !== 'android') return
-  _defaultProps.translucent = isEnabled
-  _toggleFitsSystemWindows(isEnabled)
 }
 
 function pushStackEntry(props: any): any {
@@ -123,18 +118,15 @@ function _updatePropsStack() {
         NativeStatusBarManagerIOS.setStyle(mergedProps.barStyle, false,);
       }
     } else if (Platform.OS === 'android') {
-      if (mergedProps.backgroundColor == null) {
-      } else {
+      if (
+        mergedProps.backgroundColor != null &&
+        (!oldProps || oldProps.backgroundColor !== mergedProps.backgroundColor)
+      ) {
         setSystemUIColor(mergedProps.backgroundColor)
       }
-      setStatusBarStyle(mergedProps.barStyle === 'dark-content')
-
-      if (
-        !oldProps ||
-        oldProps.translucent !== mergedProps.translucent ||
-        mergedProps.translucent
-      ) {
-        toggleFitsSystemWindows(mergedProps.translucent)
+      const isDark = mergedProps.barStyle === 'dark-content'
+      if (!oldProps || (oldProps.barStyle === 'dark-content') !== isDark) {
+        setStatusBarStyle(isDark)
       }
       if (isHiddenChanged) {
         setStatusBarHidden(mergedProps.hidden)
@@ -148,13 +140,16 @@ function _updatePropsStack() {
 
 export function StatusBar(props: StatusBarProps) {
   const _stackEntry = useRef<any>()
+  const latestPropsRef = useRef(props)
+  latestPropsRef.current = props
 
   try {
     if (props.changeOnFocus) {
       require('@react-navigation/native').useFocusEffect(useCallback(() => {
-        _stackEntry.current = pushStackEntry(props)
+        _stackEntry.current = pushStackEntry(latestPropsRef.current)
         return () => {
           popStackEntry(_stackEntry.current)
+          _stackEntry.current = undefined
         }
       }, []))
     }
@@ -163,14 +158,22 @@ export function StatusBar(props: StatusBarProps) {
 
   useEffect(() => {
     if (props.changeOnFocus) return
-    _stackEntry.current = pushStackEntry(props)
-    return () => popStackEntry(_stackEntry.current)
+    _stackEntry.current = pushStackEntry(latestPropsRef.current)
+    return () => {
+      popStackEntry(_stackEntry.current)
+      _stackEntry.current = undefined
+    }
   }, [])
 
   useEffect(() => {
     if (!_stackEntry.current) return
     _stackEntry.current = replaceStackEntry(_stackEntry.current, props)
-  }, [props])
+  }, [
+    props.backgroundColor,
+    props.barStyle,
+    props.hidden,
+    props.showHideTransition,
+  ])
 
   return null
 }
